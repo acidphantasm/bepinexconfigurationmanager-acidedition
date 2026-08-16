@@ -8,7 +8,7 @@ using SPT.Reflection.Patching;
 
 internal class OnGuiPatch : ModulePatch 
 {
-    private const float HandleSize = 16f;
+    private const float HandleSize = 18f;
     private const float MinWidth = 300f;
     private const float MinHeight = 200f;
 
@@ -18,7 +18,8 @@ internal class OnGuiPatch : ModulePatch
     private static Vector2 _dragStartSize;
     
     private static Matrix4x4 _originalMatrix;
-    
+    [CanBeNull] private static GUIStyle _resizeGripStyle;
+    [CanBeNull] private static Texture2D _resizeGripTexture;
     [CanBeNull] private static ConfigurationManager.ConfigurationManager  _configurationManager;
     
     protected override MethodBase GetTargetMethod()
@@ -27,7 +28,7 @@ internal class OnGuiPatch : ModulePatch
     }
 
     [PatchPrefix]
-    static bool Prefix(ConfigurationManager.ConfigurationManager __instance)
+    static void Prefix(ConfigurationManager.ConfigurationManager __instance)
     {
         _configurationManager = __instance;
         
@@ -38,7 +39,7 @@ internal class OnGuiPatch : ModulePatch
             _configurationManager = null;
             _isDragging = false;
             _wasDisplaying = false;
-            return true;
+            return;
         }
 
         if (!_wasDisplaying)
@@ -58,8 +59,6 @@ internal class OnGuiPatch : ModulePatch
         }
 
         HandleResizeInput(__instance, scale);
-        
-        return !_isDragging;
     }
 
     [PatchPostfix]
@@ -145,14 +144,7 @@ internal class OnGuiPatch : ModulePatch
         var rect = rectProp.GetValue<Rect>();
         
         var evt = Event.current;
-        
         var mousePosition = evt.mousePosition;
-        if (!Mathf.Approximately(scale, 1f))
-        {
-            var pivot = new Vector2(Screen.width / 2f, Screen.height / 2f);
-            mousePosition = pivot + (mousePosition - pivot) / scale;
-        }
-        
         var handleRect = GetHandleRect(rect);
         
         switch (evt.type)
@@ -197,12 +189,36 @@ internal class OnGuiPatch : ModulePatch
         traverse.Property("RightColumnWidth").SetValue((int)width - Mathf.RoundToInt(width / 2.5f) - 115);
     }
 
+    private static GUIStyle ResizeGripStyle
+    {
+        get
+        {
+            if (_resizeGripStyle != null)
+                return _resizeGripStyle;
+
+            _resizeGripTexture = new Texture2D(1, 1);
+            _resizeGripTexture.SetPixel(0, 0, new Color(0.15f, 0.15f, 0.15f, 0.8f));
+            _resizeGripTexture.Apply();
+
+            _resizeGripStyle = new GUIStyle(GUI.skin.box)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 16
+            };
+            
+            _resizeGripStyle.normal.background = _resizeGripTexture;
+            _resizeGripStyle.normal.textColor = Color.white;
+            
+            return _resizeGripStyle;
+        }
+    }
+    
     private static void DrawResizeGrip(ConfigurationManager.ConfigurationManager configurationManager)
     {
         var traverse = Traverse.Create(configurationManager);
         var rectProp = traverse.Property("SettingWindowRect").GetValue<Rect>();
         
-        GUI.Box(GetHandleRect(rectProp), "\u25E2");
+        GUI.Box(GetHandleRect(rectProp), "\u25E2", ResizeGripStyle);
     }
 
     public static void ResetWindowSize()
