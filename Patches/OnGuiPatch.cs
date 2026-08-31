@@ -20,7 +20,9 @@ internal class OnGuiPatch : ModulePatch
     private static Matrix4x4 _originalMatrix;
     [CanBeNull] private static GUIStyle _resizeGripStyle;
     [CanBeNull] private static Texture2D _resizeGripTexture;
-    [CanBeNull] private static ConfigurationManager.ConfigurationManager  _configurationManager;
+    [CanBeNull] internal static ConfigurationManager.ConfigurationManager Instance;
+    
+    internal static Rect OriginalScreenRect;
     
     protected override MethodBase GetTargetMethod()
     {
@@ -30,13 +32,13 @@ internal class OnGuiPatch : ModulePatch
     [PatchPrefix]
     static void Prefix(ConfigurationManager.ConfigurationManager __instance)
     {
-        _configurationManager = __instance;
+        Instance = __instance;
         
         _originalMatrix = GUI.matrix;
 
         if (!__instance.DisplayingWindow)
         {
-            _configurationManager = null;
+            Instance = null;
             _isDragging = false;
             _wasDisplaying = false;
             return;
@@ -48,14 +50,28 @@ internal class OnGuiPatch : ModulePatch
             _wasDisplaying = true;
         }
         
+        OriginalScreenRect = Traverse.Create(__instance)
+            .Field("_screenRect")
+            .GetValue<Rect>();
+
         var scale = Plugin.UiScale.Value;
+
         if (!Mathf.Approximately(scale, 1f))
         {
             ClampToScreen(__instance, scale);
             FixOverlay(__instance, scale);
-        
-            var pivot = new Vector2(Screen.width / 2f, Screen.height / 2f);
+
+            var pivot = new Vector2(
+            Screen.width / 2f,
+            Screen.height / 2f);
+
             GUIUtility.ScaleAroundPivot(new Vector2(scale, scale), pivot);
+
+            Plugin.IsScaled = true;
+        }
+        else 
+        {
+            Plugin.IsScaled = false;
         }
 
         HandleResizeInput(__instance, scale);
@@ -66,7 +82,7 @@ internal class OnGuiPatch : ModulePatch
     {
         if (__instance.DisplayingWindow)
             DrawResizeGrip(__instance);
-        
+
         GUI.matrix = _originalMatrix;
     }
 
@@ -228,10 +244,10 @@ internal class OnGuiPatch : ModulePatch
         Plugin.WindowWidth.Value = Plugin.DefaultWidth;
         Plugin.WindowHeight.Value = Plugin.DefaultHeight;
         
-        if (_configurationManager == null)
+        if (Instance == null)
             return;
         
-        var traverse = Traverse.Create(_configurationManager);
+        var traverse = Traverse.Create(Instance);
         var rectProp = traverse.Property("SettingWindowRect");
         
         var x = (Screen.width - Plugin.DefaultWidth) / 2f;

@@ -16,9 +16,6 @@ internal class SettingsWindowExceptionPatch : ModulePatch
     [PatchFinalizer]
     static Exception Finalizer(Exception __exception)
     {
-        if (__exception is ArgumentException)
-            return null;
-        
-        return __exception;
+        return __exception is ArgumentException ? null : __exception;
     }
 }
